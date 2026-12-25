@@ -6,6 +6,7 @@ import {
   spawns, itemSpots, doors as doorDefs, clearLine, pathfind, nodes, cage, cageSpawn,
   escapeZone, stairs, resolveCircle, gate, insideFloor, hideSpots
 } from '../shared/map.js';
+import { safeChar } from '../shared/characters.js';
 
 const ITEM_POOLS = {
   basementKey: [0, 4, 5, 7, 1],
@@ -58,7 +59,7 @@ export class GameRoom {
   get humans() { return [...this.players.values()].filter((p) => !p.bot); }
   get online() { return this.humans.filter((p) => !p.dropped); }
 
-  addPlayer({ id, name, role, bot = false, token = null }) {
+  addPlayer({ id, name, role, bot = false, token = null, char = null }) {
     if (this.players.size >= 5 && !this.players.has(id)) return null;
     const used = new Set([...this.players.values()].map((p) => p.role));
     if (!role || used.has(role)) role = ['s1', 's2', 's3', 'g1', 'g2'].find((r) => !used.has(r));
@@ -66,7 +67,7 @@ export class GameRoom {
     const isGhost = role[0] === 'g';
     const sp = isGhost ? spawns.ghost[role === 'g1' ? 0 : 1] : spawns.survivor[(+role[1] - 1) % 3];
     const p = {
-      id, name, role, bot, token,
+      id, name, role, bot, token, char: safeChar(char, role),
       f: sp.f, x: sp.x, z: sp.z, yaw: 0,
       state: 'lobby', captures: 0, held: null, sprint: false,
       dropped: 0,
@@ -211,7 +212,7 @@ export class GameRoom {
       if (p.state === 'gone') continue;
       ents.push([p.id, p.role, p.name, p.bot ? 1 : 0, p.f, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2),
         p.state, p.sprint ? 1 : 0, p.captures, p.reveal ? 1 : 0, p.held ?? -1, +(p.abilityUntil > Date.now() ? 1 : 0),
-        p.inHide ? 1 : 0]);
+        p.inHide ? 1 : 0, p.char || safeChar(null, p.role)]);
     }
     this.net({
       type: 'state',
@@ -239,7 +240,7 @@ export class GameRoom {
       phase: this.phase,
       host: this.hostId,
       players: [...this.players.values()].map((p) => ({
-        id: p.id, name: p.name, role: p.role, bot: p.bot, ready: p.state === 'lobby'
+        id: p.id, name: p.name, role: p.role, bot: p.bot, char: p.char, ready: p.state === 'lobby'
       }))
     });
   }
