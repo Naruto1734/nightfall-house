@@ -1,0 +1,102 @@
+name: Build app packages
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  # Leave empty for the offline game against bots. Set the repo variable NF_SERVER_URL
+  # to an https game server address to make the app play online.
+  NF_SERVER_URL: ${{ vars.NF_SERVER_URL || '' }}
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install dependencies
+        run: npm install
+      - name: Build web files
+        env:
+          CAPACITOR_BUILD: '1'
+        run: npm run build
+      - name: Make the Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk NightfallHouse.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightfallHouse.apk
+          path: NightfallHouse.apk
+
+  ios:
+    name: iOS IPA (unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Build web files
+        env:
+          CAPACITOR_BUILD: '1'
+        run: npm run build
+      - name: Make the iOS project
+        run: |
+          npx cap add ios
+          npx cap sync ios
+      - name: Build app without signing
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then P="-workspace App.xcworkspace"; else P="-project App.xcodeproj"; fi
+          xcodebuild $P -scheme App -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Pack unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry NightfallHouse.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightfallHouse.ipa
+          path: NightfallHouse.ipa
+
+  release:
+    name: Add files to a release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NightfallHouse.apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: NightfallHouse.ipa
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            NightfallHouse.apk
+            NightfallHouse.ipa
