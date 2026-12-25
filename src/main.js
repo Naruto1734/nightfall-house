@@ -74,7 +74,7 @@ const S = {
   ents: new Map(), mins: 0,
   flash: true, hide: null, holdAction: false, phaseUntil: 0,
   cage: null, rescueP: 0, shake: 0,
-  stepAcc: 0, hbAt: 0, vibAt: 0, lastInput: 0, lastT: performance.now(),
+  stepAcc: 0, hbAt: 0, vibAt: 0, whisperAt: 0, lastInput: 0, lastT: performance.now(),
   action: null, abilityCd: [0, 0], muted: loadMuted(), volume: loadVolume(),
   spectId: null, spectName: '', char: loadChar()
 };
@@ -366,6 +366,7 @@ function leaveToLobbyUI() {
   S.spectId = null;
   S.spectName = '';
   S.holdAction = false;
+  audio.setGhostPresence(0);
   if (S.world) {
     for (const id of [...S.world.entities.keys()]) S.world.removeEntity(id);
   }
@@ -855,70 +856,53 @@ function updateInteract() {
       let best = null, bd = 2.7;
       S.items.forEach((it, i) => {
         const [id, f, x, z, carriedBy, found] = it;
-        if (carriedBy || found || f !== p.f) return;
+        if (found || carriedBy || f !== p.f) return;
         const d = Math.hypot(x - p.x, z - p.z);
         if (d < bd) { bd = d; best = i; }
       });
-      if (best != null) act = { type: 'pick', i: best, label: 'PICK UP' };
+      if (best != null) act = { type: 'pickup', index: best, label: `TAKE ${ITEMS[best].label}` };
     }
     if (!act) {
-      for (const hs of hideSpots) {
-        if (hs.f === p.f && Math.hypot(hs.x - p.x, hs.z - p.z) < 1.7) {
-          act = { type: 'hide', spot: hs, label: 'HIDE' };
-          break;
-        }
-      }
+      const spot = hideSpots.find((hs) => hs.f === p.f && Math.hypot(hs.x - p.x, hs.z - p.z) < 1.6);
+      if (spot) act = { type: 'hide', spot, label: 'HIDE' };
     }
-    if (!act) {
-      const d = nearestClosedDoor(2.8);
-      if (d) {
-        if (d.locked) {
-          const hasKey = S.held >= 0 && S.items[S.held] && S.items[S.held][0] === 'basementKey';
-          act = { type: hasKey ? 'unlock' : 'lockedDoor', door: d, label: hasKey ? 'UNLOCK' : 'LOCKED' };
-        } else act = { type: 'door', door: d, label: 'OPEN' };
-      }
+    if (!act && p.f === 0) {
+      const door = nearestClosedDoor(2.4);
+      if (door) act = { type: 'door', door, label: 'DOOR' };
     }
   }
-
   S.action = act;
-  const btn = $('btnInteract');
-  if (!btn) return;
-  const lbl = $('interactLbl');
-  const usable = act && act.type !== 'locked' && act.type !== 'lockedDoor';
-  btn.classList.toggle('disabled', !usable);
-  if (lbl) lbl.textContent = act ? act.label : 'MOVE';
-  if (act && act.type !== 'gate' && act.type !== 'rescue' && act.type !== 'search') S.holdAction = false;
+  const ib = $('btnInteract');
+  if (!ib) return;
+  if (act) {
+    ib.classList.remove('disabled');
+    ib.classList.toggle('on', act.type === 'hold');
+    $('interactLbl').textContent = act.label;
+  } else {
+    ib.classList.add('disabled');
+    ib.classList.remove('on', 'hold');
+    $('interactLbl').textContent = 'MOVE';
+  }
 }
 
 function doAction(act) {
-  const p = S.local;
   switch (act.type) {
-    case 'pick': net.send({ type: 'pick', i: act.i }); break;
-    case 'unlock': net.send({ type: 'door', id: act.door.id }); audio.door(true); break;
-    case 'door': net.send({ type: 'door', id: act.door.id }); audio.door(true); break;
-    case 'smash': net.send({ type: 'door', id: act.door.id }); audio.slam(); S.shake = 0.4; break;
-    case 'stairs':
-      S.local.f = act.st.to.f;
-      S.local.x = act.st.to.x;
-      S.local.z = act.st.to.z;
-      audio.footstep(false);
-      showToast(act.st.to.f === 1 ? 'Upper floor' : act.st.to.f === -1 ? 'Basement' : 'Ground floor');
-      break;
+    case 'pickup': net.send({ type: 'pickup', index: act.index }); audio.pickup(); break;
     case 'hide':
-      S.hide = act.spot;
-      S.local.x = act.spot.x; S.local.z = act.spot.z;
-      net.send({ type: 'hide', on: true });
-      showToast('Hidden. A ghost must search this spot to find you.');
-      audio.blip(200, 0.12, 'sine');
+      S.hide = { f: act.spot.f, x: act.spot.x, z: act.spot.z };
+      net.send({ type: 'hide', id: act.spot.id });
+      showToast('You are hidden. Do not move.');
       break;
-    case 'unhide':
-      S.hide = null;
-      net.send({ type: 'hide', on: false });
-      showToast('You climb out.');
-      break;
-    case 'escape': showToast('The gate is open — step through!'); break;
-    case 'locked': showToast('The gate needs all 5 items.'); break;
-    case 'lockedDoor': showToast('Locked. Find the Basement Key.'); break;
+    case 'unhide': S.hide = null; net.send({ type: 'unhide' }); break;
+    case 'stairs': S.local.f = act.st.to.f; S.local.x = act.st.to.x; S.local.z = act.st.to.z; break;
+    case 'escape': net.send({ type: 'escape' }); break;
+    case 'door':
+    case 'unlock': net.send({ type: 'door', id: act.door.id }); audio.door(true); break;
+    case 'smash': net.send({ type: 'door', id: act.door.id }); audio.slam(); S.shake = 0.4; break;
+    case 'search': net.send({ type: 'search', id: act.spot.id }); break;
+    case 'rescue': net.send({ type: 'rescue' }); audio.footstep(false); break;
+    case 'gate': case 'locked': case 'lockedDoor':
+    case 'unhideAll': break;
   }
 }
 
@@ -966,12 +950,12 @@ function gateInfo() {
 }
 
 function updateFear(dt, now) {
-  let nearest = 1e9, ghostNear = false;
+  let nearest = 1e9, ghostNear = false, nearGhost = null;
   for (const e of S.ents.values()) {
     if (e.role[0] !== 'g') continue;
     if (e.state === 'dead') continue;
     const d = Math.hypot((e.rx ?? e.tx ?? 0) - S.local.x, (e.rz ?? e.tz ?? 0) - S.local.z) + ((e.tf ?? e.f) !== S.local.f ? 6 : 0);
-    if (d < nearest) { nearest = d; ghostNear = true; }
+    if (d < nearest) { nearest = d; ghostNear = true; nearGhost = e; }
   }
   const prox = ghostNear ? clamp((10 - nearest) / 10, 0, 1) : 0;
   const isAlive = S.meState === 'alive' || S.meState === 'hunting';
@@ -980,6 +964,22 @@ function updateFear(dt, now) {
   dom.fearText.style.opacity = fear > 0.35 ? String((fear - 0.3) * 1.4) : '0';
   dom.fearText.style.color = nearest < 3 ? '#ff2b1f' : '#ff6b5f';
   audio.setTension(fear);
+  // Scary sound when a ghost comes close to a survivor: a rumble that grows,
+  // and a whisper from the side the ghost stands on.
+  const ghostFear = isGhostRole() ? 0 : fear;
+  audio.setGhostPresence(ghostFear);
+  if (ghostFear > 0.28 && now > S.whisperAt) {
+    S.whisperAt = now + Math.max(800, 2600 - ghostFear * 1900);
+    let pan = 0;
+    if (nearGhost) {
+      const dx = (nearGhost.rx ?? nearGhost.tx ?? 0) - S.local.x;
+      const dz = (nearGhost.rz ?? nearGhost.tz ?? 0) - S.local.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const right = (dx * Math.cos(S.local.yaw) - dz * Math.sin(S.local.yaw)) / len;
+      pan = Math.max(-1, Math.min(1, right));
+    }
+    audio.ghostWhisper(ghostFear, pan);
+  }
   if (fear > 0.05 && now > S.hbAt) {
     const interval = 900 - fear * 610;
     S.hbAt = now + interval;
@@ -1007,6 +1007,8 @@ function jumpscare() {
 // ---------------------------------------------------------------- boot
 showMenu();
 setInterval(() => net.ping(), 8000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) audio.setTension(0); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { audio.setTension(0); audio.setGhostPresence(0); }
+});
 window.addEventListener('touchstart', () => audio.init(), { passive: true, once: true });
 window.addEventListener('mousedown', () => audio.init(), { once: true });
