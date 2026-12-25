@@ -34,6 +34,11 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+      - name: Lock the game to landscape
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' "$M"
+          grep -n screenOrientation "$M"
       - name: Build debug APK
         run: |
           cd android
@@ -64,6 +69,14 @@ jobs:
         run: |
           npx cap add ios
           npx cap sync ios
+      - name: Lock the game to landscape
+        run: |
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$P" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$P"
+          /usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations" "$P"
       - name: Build app without signing
         run: |
           cd ios/App

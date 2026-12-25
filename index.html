@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <title>Nightfall House</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2305060a'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23b0201c'/%3E%3C/svg%3E" />
-<link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Nightfall%20House%22%2C%22short_name%22%3A%22Nightfall%22%2C%22display%22%3A%22fullscreen%22%2C%22background_color%22%3A%22%2305060a%22%7D" />
+<link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Nightfall%20House%22%2C%22short_name%22%3A%22Nightfall%22%2C%22display%22%3A%22fullscreen%22%2C%22orientation%22%3A%22landscape%22%2C%22background_color%22%3A%22%2305060a%22%7D" />
 </head>
 <body>
   <canvas id="c3d"></canvas>
@@ -18,6 +18,26 @@
   <div id="toast"></div>
   <div id="hud"></div>
   <div id="app"></div>
+  <div id="rotate"><div><span>&#128241;&#8635;</span>TURN YOUR PHONE<br />The house is wide. It plays in landscape.</div></div>
+  <script>
+    // Phones and tablets play in landscape: mark touch screens, then ask the screen
+    // to lock. A browser that refuses the lock shows the turn screen instead.
+    (function () {
+      var touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+      if (touch) document.documentElement.classList.add('touch');
+      function lock() {
+        try {
+          if (screen.orientation && screen.orientation.lock) {
+            var p = screen.orientation.lock('landscape');
+            if (p && p.catch) p.catch(function () {});
+          }
+        } catch (e) { }
+      }
+      window.addEventListener('touchend', lock, { once: true });
+      window.addEventListener('click', lock, { once: true });
+      document.addEventListener('fullscreenchange', lock);
+    })();
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
