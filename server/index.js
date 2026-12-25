@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { RoomManager } from './game.js';
 import { spawns } from '../shared/map.js';
+import { safeChar } from '../shared/characters.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -30,7 +31,7 @@ function broadcast(code, msg) {
 
 // Seat list. The token stays on the server.
 function lobbyList(r) {
-  return [...r.players.values()].map((pl) => ({ id: pl.id, name: pl.name, role: pl.role, bot: pl.bot }));
+  return [...r.players.values()].map((pl) => ({ id: pl.id, name: pl.name, role: pl.role, bot: pl.bot, char: pl.char }));
 }
 
 setInterval(() => manager.sweep(), 10000);
@@ -49,7 +50,7 @@ wss.on('connection', (ws) => {
     switch (msg.type) {
       case 'create': {
         const r = manager.create(broadcast);
-        const p = r.addPlayer({ id: msg.id, name: msg.name || 'Host', role: msg.role, token: msg.token });
+        const p = r.addPlayer({ id: msg.id, name: msg.name || 'Host', role: msg.role, token: msg.token, char: msg.char });
         if (!p) return send(ws, { type: 'error', text: 'Room is full.' });
         r.hostId = msg.id;
         clients.set(ws, { room: r.code, id: msg.id });
@@ -69,7 +70,7 @@ wss.on('connection', (ws) => {
         }
         if (r.players.has(msg.id)) return send(ws, { type: 'error', text: 'That seat is already in use.', rejoin: true });
         if (r.phase !== 'lobby') return send(ws, { type: 'error', text: 'That match already started.', rejoin: !!msg.rejoin });
-        const p = r.addPlayer({ id: msg.id, name: msg.name || 'Friend', role: msg.role, token: msg.token });
+        const p = r.addPlayer({ id: msg.id, name: msg.name || 'Friend', role: msg.role, token: msg.token, char: msg.char });
         if (!p) return send(ws, { type: 'error', text: 'Room is full.' });
         clients.set(ws, { room: r.code, id: msg.id });
         send(ws, { type: 'joined', code: r.code, id: msg.id, host: r.hostId === msg.id, phase: r.phase, players: lobbyList(r) });
@@ -93,6 +94,12 @@ wss.on('connection', (ws) => {
         if (!room) return;
         const p = room.players.get(c.id);
         if (p && room.phase === 'lobby') { p.name = (msg.name || 'Player').slice(0, 14); room.broadcastLobby(); }
+        break;
+      }
+      case 'char': {
+        if (!room) return;
+        const p = room.players.get(c.id);
+        if (p && room.phase === 'lobby') { p.char = safeChar(msg.char, p.role); room.broadcastLobby(); }
         break;
       }
       case 'leave': {
