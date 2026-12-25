@@ -175,6 +175,18 @@ button.act:disabled { opacity: .4; }
 .plist { display: flex; flex-direction: column; gap: 5px; }
 .plist div { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 8px; background: rgba(255,255,255,.04); border-radius: 7px; }
 .plist .tag { font-size: 10px; color: #9b9488; }
+/* ---------- character picker ---------- */
+.chars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.chars button {
+  padding: 3px 3px 4px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1);
+  background: #12101a; color: #cfc9bd; font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; overflow: hidden;
+}
+.chars button img { width: 100%; height: auto; display: block; border-radius: 6px; background: #08080c; }
+.chars button span { font-size: 9px; letter-spacing: .3px; line-height: 1.1; }
+.chars button.boy { background: #101620; }
+.chars button.sel { border-color: #b8342b; box-shadow: 0 0 12px rgba(184,52,43,.55); color: #ffd9cf; }
+
 .seg { display: flex; gap: 6px; }
 .seg button {
   flex: 1; padding: 10px 6px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12);
