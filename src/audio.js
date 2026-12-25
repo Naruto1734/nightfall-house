@@ -226,9 +226,9 @@ class AudioEngine {
     const t = this.ctx.currentTime;
     const k = Math.max(0, Math.min(1, Number(v) || 0));
     const on = k > 0.02;
-    p.gain.gain.setTargetAtTime(on ? 0.015 + k * 0.14 : 0.0001, t, 0.3);
+    p.gain.gain.setTargetAtTime(on ? 0.008 + k * 0.075 : 0.0001, t, 0.3);
     p.bp.frequency.setTargetAtTime(240 + k * 880, t, 0.4);
-    p.og.gain.setTargetAtTime(on ? 0.02 + k * 0.11 : 0.0001, t, 0.35);
+    p.og.gain.setTargetAtTime(on ? 0.012 + k * 0.062 : 0.0001, t, 0.35);
     p.o.frequency.setTargetAtTime(36 + k * 16, t, 0.4);
   }
 
@@ -253,7 +253,7 @@ class AudioEngine {
     bp.frequency.exponentialRampToValueAtTime(520, t + 1.1);
     const env = this.ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(0.16 + k * 0.3, t + 0.22);
+    env.gain.exponentialRampToValueAtTime(0.085 + k * 0.15, t + 0.22);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
     src.connect(bp); bp.connect(env); env.connect(out);
     src.start(t); src.stop(t + 1.3);
@@ -263,7 +263,7 @@ class AudioEngine {
     const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
     const og = this.ctx.createGain();
     og.gain.setValueAtTime(0.0001, t);
-    og.gain.exponentialRampToValueAtTime(0.09 + k * 0.17, t + 0.18);
+    og.gain.exponentialRampToValueAtTime(0.05 + k * 0.09, t + 0.18);
     og.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
     o.connect(lp); lp.connect(og); og.connect(out);
     o.start(t); o.stop(t + 1.3);
