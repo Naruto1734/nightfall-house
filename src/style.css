@@ -16,6 +16,14 @@ html, body {
 }
 #c3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
+/* ---------- landscape only on a touch screen ---------- */
+#rotate { display: none; position: fixed; inset: 0; z-index: 300; place-items: center; background: #05060a; text-align: center; }
+#rotate div { font-size: 13px; letter-spacing: 2px; line-height: 1.8; color: #b9b3a6; padding: 24px; }
+#rotate span { display: block; font-size: 40px; margin-bottom: 14px; }
+@media (orientation: portrait) {
+  html.touch #rotate { display: grid; }
+}
+
 /* ---------- horror overlays ---------- */
 #fear {
   position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 20;
