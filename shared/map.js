@@ -85,9 +85,11 @@ export const cageSpawn = { f: -1, x: 4.8, z: 3.7 };
 export const gate = { f: 0, x: 0, z: 20, half: 1.2 };
 export const escapeZone = { f: 0, x1: -3, z1: 20.6, x2: 3, z2: 24 };
 
+// Spawn points sit so the starting look direction (survivors face +z, ghosts -z)
+// shows a room instead of a wall right in front of the camera.
 export const spawns = {
-  survivor: [{ f: 0, x: -6.4, z: 5.4 }, { f: 0, x: -4.2, z: 5.4 }, { f: 0, x: -2.0, z: 5.4 }],
-  ghost: [{ f: 0, x: 6, z: -5 }, { f: -1, x: 5, z: -5 }]
+  survivor: [{ f: 0, x: -5.2, z: 2.4 }, { f: 0, x: -3.4, z: 2.4 }, { f: 0, x: -1.8, z: 2.4 }],
+  ghost: [{ f: 0, x: 5, z: -2 }, { f: -1, x: 5, z: 1.5 }]
 };
 
 export const itemSpots = [
