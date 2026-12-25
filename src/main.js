@@ -968,11 +968,15 @@ function gateInfo() {
 
 function updateFear(dt, now) {
   let nearest = 1e9, ghostNear = false, nearGhost = null;
+  let floorDist = 1e9, nearFloorGhost = null;
   for (const e of S.ents.values()) {
     if (e.role[0] !== 'g') continue;
     if (e.state === 'dead') continue;
-    const d = Math.hypot((e.rx ?? e.tx ?? 0) - S.local.x, (e.rz ?? e.tz ?? 0) - S.local.z) + ((e.tf ?? e.f) !== S.local.f ? 6 : 0);
+    const dxz = Math.hypot((e.rx ?? e.tx ?? 0) - S.local.x, (e.rz ?? e.tz ?? 0) - S.local.z);
+    const sameFloor = (e.tf ?? e.f) === S.local.f;
+    const d = dxz + (sameFloor ? 0 : 6);
     if (d < nearest) { nearest = d; ghostNear = true; nearGhost = e; }
+    if (sameFloor && dxz < floorDist) { floorDist = dxz; nearFloorGhost = e; }
   }
   const prox = ghostNear ? clamp((10 - nearest) / 10, 0, 1) : 0;
   const isAlive = S.meState === 'alive' || S.meState === 'hunting';
@@ -983,19 +987,18 @@ function updateFear(dt, now) {
   audio.setTension(fear);
   // Scary sound when a ghost comes close to a survivor: a rumble that grows,
   // and a whisper from the side the ghost stands on.
-  const ghostFear = isGhostRole() ? 0 : fear;
+  // The rumble and the whisper only play for a ghost on the same floor.
+  // A ghost on another floor only shakes the fear screen.
+  const ghostFear = isGhostRole() || !nearFloorGhost ? 0 : clamp((9 - floorDist) / 9, 0, 1);
   audio.setGhostPresence(ghostFear);
-  if (ghostFear > 0.28 && now > S.whisperAt) {
-    S.whisperAt = now + Math.max(800, 2600 - ghostFear * 1900);
-    let pan = 0;
-    if (nearGhost) {
-      const dx = (nearGhost.rx ?? nearGhost.tx ?? 0) - S.local.x;
-      const dz = (nearGhost.rz ?? nearGhost.tz ?? 0) - S.local.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const right = (dx * Math.cos(S.local.yaw) - dz * Math.sin(S.local.yaw)) / len;
-      pan = Math.max(-1, Math.min(1, right));
-    }
-    audio.ghostWhisper(ghostFear, pan);
+  if (ghostFear > 0.3 && now > S.whisperAt) {
+    S.whisperAt = now + Math.max(2300, 4300 - ghostFear * 1900);
+    const e = nearFloorGhost;
+    const dx = (e.rx ?? e.tx ?? 0) - S.local.x;
+    const dz = (e.rz ?? e.tz ?? 0) - S.local.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const right = (dx * Math.cos(S.local.yaw) - dz * Math.sin(S.local.yaw)) / len;
+    audio.ghostWhisper(ghostFear, Math.max(-1, Math.min(1, right)));
   }
   if (fear > 0.05 && now > S.hbAt) {
     const interval = 900 - fear * 610;
