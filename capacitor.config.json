@@ -1,0 +1,8 @@
+{
+  "appId": "com.nightfall.house",
+  "appName": "Nightfall House",
+  "webDir": "dist",
+  "backgroundColor": "#05060a",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" }
+}
