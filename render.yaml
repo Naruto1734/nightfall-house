@@ -1,0 +1,12 @@
+# Deploy the game server to Render (free tier). It serves the web build and the WebSocket game.
+services:
+  - type: web
+    name: nightfall-house
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
