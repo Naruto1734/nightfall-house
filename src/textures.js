@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { charById } from '../shared/characters.js';
 
 // All textures are generated on a 512x512 canvas at boot. No image files are shipped.
 const cache = new Map();
@@ -141,6 +142,170 @@ export const textures = {
     noise(g, s, 20);
   }, [1, 1])
 };
+
+// ---------------------------------------------------------------- characters
+// The outfit is painted on the body (top above, skirt or trousers below).
+function printMark(g, kind, at, size, color) {
+  g.save();
+  g.translate(at[0], at[1]);
+  g.fillStyle = color;
+  g.strokeStyle = color;
+  g.lineWidth = Math.max(2, size * 0.12);
+  const s = size;
+  switch (kind) {
+    case 'butterfly':
+      for (const sx of [-1, 1]) {
+        g.beginPath();
+        g.ellipse(sx * s * 0.34, -s * 0.16, s * 0.32, s * 0.42, sx * 0.5, 0, 7);
+        g.fill();
+        g.beginPath();
+        g.ellipse(sx * s * 0.26, s * 0.3, s * 0.2, s * 0.28, sx * 0.7, 0, 7);
+        g.fill();
+      }
+      g.fillRect(-s * 0.05, -s * 0.4, s * 0.1, s * 0.9);
+      break;
+    case 'skull':
+      g.beginPath(); g.ellipse(0, -s * 0.06, s * 0.4, s * 0.44, 0, 0, 7); g.fill();
+      g.fillRect(-s * 0.22, s * 0.28, s * 0.44, s * 0.3);
+      g.fillStyle = '#0b0a0d';
+      for (const ex of [-0.16, 0.16]) { g.beginPath(); g.ellipse(ex * s, -s * 0.1, s * 0.1, s * 0.13, 0, 0, 7); g.fill(); }
+      g.fillRect(-s * 0.12, s * 0.34, s * 0.24, s * 0.16);
+      break;
+    case 'emblem':
+    case 'wings':
+      for (let i = 0; i < 4; i++) {
+        const w = s * (0.5 - i * 0.09), y = -s * 0.28 + i * s * 0.2;
+        g.beginPath(); g.moveTo(0, y); g.lineTo(w, y - s * 0.12); g.lineTo(w * 0.9, y + s * 0.1); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(0, y); g.lineTo(-w, y - s * 0.12); g.lineTo(-w * 0.9, y + s * 0.1); g.closePath(); g.fill();
+      }
+      g.beginPath(); g.ellipse(0, s * 0.18, s * 0.1, s * 0.26, 0, 0, 7); g.fill();
+      break;
+    case 'rings':
+      g.lineWidth = Math.max(2, s * 0.08);
+      for (const r of [0.42, 0.28]) { g.beginPath(); g.arc(0, 0, s * r, 0, 7); g.stroke(); }
+      break;
+    case 'bow':
+      for (const sx of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(0, 0); g.lineTo(sx * s * 0.5, -s * 0.22); g.lineTo(sx * s * 0.5, s * 0.22);
+        g.closePath(); g.fill();
+      }
+      g.beginPath(); g.arc(0, 0, s * 0.14, 0, 7); g.fill();
+      break;
+  }
+  g.restore();
+}
+
+function drawOutfit(g, d, s) {
+  const split = Math.round(s * 0.62);       // top above, lower half below
+  g.fillStyle = d.top;
+  g.fillRect(0, 0, s, split);
+  g.fillStyle = d.bottom;
+  g.fillRect(0, split, s, s - split);
+  // neckline and shoulder shading
+  g.fillStyle = 'rgba(0,0,0,0.22)';
+  g.fillRect(0, 0, s, s * 0.1);
+  g.beginPath(); g.ellipse(s / 2, 0, s * 0.18, s * 0.1, 0, 0, 7); g.fill();
+  // waist band
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  g.fillRect(0, split - s * 0.03, s, s * 0.06);
+  if (d.lower === 'skirt') {
+    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.lineWidth = Math.max(1, s * 0.01);
+    for (let x = 0; x < s; x += s * 0.06) {
+      g.beginPath(); g.moveTo(x, split); g.lineTo(x + s * 0.02, s); g.stroke();
+    }
+  } else {
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.fillRect(s / 2 - s * 0.01, split, s * 0.02, s - split);
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.fillRect(0, split + s * 0.02, s, s * 0.02);
+  }
+  // shirt print, once on the front of the body
+  if (d.print && d.print !== 'none') printMark(g, d.print, [s / 2, split * 0.55], s * 0.16, d.accent);
+  // cloth grain
+  for (let i = 0; i < 240; i++) {
+    g.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+  }
+}
+
+const portraits = new Map();
+
+// Body texture for the 3D character.
+export function charTexture(def) {
+  const key = 'char_' + def.id;
+  if (cache.has(key)) return cache.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  drawOutfit(cv.getContext('2d'), def, 256);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  // The body cylinder has u = 0 at its front, so shift the print to the chest.
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.offset.x = 0.5;
+  cache.set(key, tex);
+  return tex;
+}
+
+// Card picture for the menu, drawn from the same colours.
+export function charPortrait(id) {
+  if (portraits.has(id)) return portraits.get(id);
+  const d = charById(id);
+  const cv = document.createElement('canvas');
+  cv.width = 120; cv.height = 150;
+  const g = cv.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, 150);
+  bg.addColorStop(0, d.girl ? '#2a1a22' : '#1a2028');
+  bg.addColorStop(1, '#0a0a0e');
+  g.fillStyle = bg; g.fillRect(0, 0, 120, 150);
+  // floor shadow
+  g.fillStyle = 'rgba(0,0,0,0.45)';
+  g.beginPath(); g.ellipse(60, 143, 38, 7, 0, 0, 7); g.fill();
+  // legs and shoes
+  g.fillStyle = d.skin;
+  g.fillRect(48, 104, 9, 30); g.fillRect(63, 104, 9, 30);
+  g.fillStyle = d.shoes;
+  g.fillRect(45, 132, 14, 9); g.fillRect(61, 132, 14, 9);
+  if (d.lower === 'skirt') {
+    g.fillStyle = d.bottom;
+    g.beginPath(); g.moveTo(44, 92); g.lineTo(76, 92); g.lineTo(84, 114); g.lineTo(36, 114); g.closePath(); g.fill();
+  } else if (d.lower === 'shorts') {
+    g.fillStyle = d.bottom; g.fillRect(44, 92, 32, 16);
+  } else {
+    g.fillStyle = d.bottom; g.fillRect(45, 92, 13, 42); g.fillRect(61, 92, 13, 42);
+  }
+  // torso (same colours as the body texture)
+  g.fillStyle = d.top;
+  g.beginPath();
+  g.moveTo(44, 58); g.lineTo(76, 58); g.lineTo(78, 94); g.lineTo(42, 94); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  g.fillRect(42, 90, 36, 5);
+  // arms
+  g.fillStyle = d.skin;
+  g.fillRect(36, 60, 8, 32); g.fillRect(76, 60, 8, 32);
+  if (d.print && d.print !== 'none') printMark(g, d.print, [60, 74], 9, d.accent);
+  // head
+  g.fillStyle = d.skin;
+  g.beginPath(); g.ellipse(60, 44, 14, 16, 0, 0, 7); g.fill();
+  // hair
+  g.fillStyle = d.hair;
+  g.beginPath();
+  g.ellipse(60, 36, 16, 12, 0, Math.PI, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.ellipse(60, 40, 16, 16, 0, Math.PI * 1.05, Math.PI * 1.95);
+  g.fill();
+  if (d.long) { g.fillRect(44, 36, 6, 34); g.fillRect(70, 36, 6, 34); }
+  // eyes
+  g.fillStyle = '#0a0a0e';
+  g.beginPath(); g.arc(55, 44, 2, 0, 7); g.arc(65, 44, 2, 0, 7); g.fill();
+  const url = cv.toDataURL('image/png');
+  portraits.set(id, url);
+  return url;
+}
 
 // Grotesque ghost face, drawn to a data URL for the jumpscare overlay.
 export function ghostFaceDataURL() {
