@@ -4,7 +4,8 @@ import { LocalNet } from './local.js';
 import { World, EYE } from './world.js';
 import { Controls } from './controls.js';
 import { audio } from './audio.js';
-import { ghostFaceDataURL } from './textures.js';
+import { ghostFaceDataURL, charPortrait } from './textures.js';
+import { CHARACTERS, charById, safeChar } from '../shared/characters.js';
 import {
   FLOOR_Y, cageSpawn, gate, hideSpots, itemSpots, stairs, resolveCircle, doors as doorDefs
 } from '../shared/map.js';
@@ -25,6 +26,15 @@ function loadMuted() {
 }
 function saveMuted(on) {
   try { localStorage.setItem(MUTE_KEY, on ? '1' : '0'); } catch { }
+}
+
+// The chosen character also survives a reload.
+const CHAR_KEY = 'nf_char';
+function loadChar() {
+  try { const id = localStorage.getItem(CHAR_KEY); return id ? safeChar(id, 's1') : 'nyx'; } catch { return 'nyx'; }
+}
+function saveChar(id) {
+  try { localStorage.setItem(CHAR_KEY, id); } catch { }
 }
 
 // Sound level also survives a reload.
@@ -66,7 +76,7 @@ const S = {
   cage: null, rescueP: 0, shake: 0,
   stepAcc: 0, hbAt: 0, vibAt: 0, lastInput: 0, lastT: performance.now(),
   action: null, abilityCd: [0, 0], muted: loadMuted(), volume: loadVolume(),
-  spectId: null, spectName: ''
+  spectId: null, spectName: '', char: loadChar()
 };
 
 audio.setMuted(S.muted);
@@ -170,6 +180,11 @@ function showMenu() {
         <div class="row"><button class="act primary" id="joinBtn">Enter House</button></div>
       </div>
       <div class="card">
+        <h2>Your Character</h2>
+        <div class="chars" id="charGrid"></div>
+        <div class="muted" id="charName" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
         <h2>Role</h2>
         <div class="roles" id="menuRoles"></div>
       </div>
@@ -188,6 +203,7 @@ function showMenu() {
       </div>
     </div>`;
 
+  paintChars(menuRoot());
   const roleNames = { s1: 'Survivor 1', s2: 'Survivor 2', s3: 'Survivor 3', g1: 'Ghost · Banshee', g2: 'Ghost · Butcher' };
   menuRoot().querySelector('#menuRoles').innerHTML = Object.entries(roleNames).map(([k, l]) =>
     `<button data-role="${k}" class="${k[0] === 'g' ? 'g' : ''} ${S.role === k ? 'sel' : ''}">${l}</button>`).join('');
@@ -214,7 +230,7 @@ function showMenu() {
   };
   menuRoot().querySelector('#createBtn').onclick = () => {
     audio.init();
-    net.send({ type: 'create', id: S.meId, name: readName(), role: S.role, token: S.token });
+    net.send({ type: 'create', id: S.meId, name: readName(), role: S.role, token: S.token, char: S.char });
   };
   const joinOpen = menuRoot().querySelector('#joinOpen');
   if (joinOpen) joinOpen.onclick = () => {
@@ -225,7 +241,7 @@ function showMenu() {
   menuRoot().querySelector('#joinBtn').onclick = () => {
     const code = menuRoot().querySelector('#code').value.trim().toUpperCase();
     if (code.length !== 4) return showToast('Enter a 4-letter code.');
-    net.send({ type: 'join', code, id: S.meId, name: readName(), role: S.role, token: S.token });
+    net.send({ type: 'join', code, id: S.meId, name: readName(), role: S.role, token: S.token, char: S.char });
   };
 }
 
@@ -252,6 +268,11 @@ function renderLobby() {
         <div class="plist">${S.lobby.map((p) => `<div><span>${p.bot ? 'AI ' : ''}${escapeHtml(p.name)}</span><span class="tag">${ROLE_LABEL[p.role] || p.role}</span></div>`).join('') || '<div><span>Waiting…</span></div>'}</div>
       </div>
       <div class="card">
+        <h2>Your Character</h2>
+        <div class="chars" id="charGrid"></div>
+        <div class="muted" id="charName" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
         <h2>Your Role</h2>
         <div class="roles" id="lobbyRoles">${Object.entries(roleNames).map(([k, l]) =>
           `<button data-role="${k}" class="${k[0] === 'g' ? 'g' : ''} ${S.role === k ? 'sel' : ''} ${k !== S.role && roleTaken(k) ? 'taken' : ''}">${l}</button>`).join('')}</div>
@@ -270,6 +291,7 @@ function renderLobby() {
       <div class="muted" style="margin-top:10px;text-align:center">${isGhost ? 'Ghost: hunt all 3 survivors.' : 'Survivor: find 5 items, open the gate, run.'}${OFFLINE ? '<br>Offline game. Bots fill the other seats.' : ''}</div>
     </div>`;
 
+  paintChars(menuRoot());
   menuRoot().querySelectorAll('#lobbyRoles [data-role]').forEach((b) => b.onclick = () => {
     audio.init();
     net.send({ type: 'role', role: b.dataset.role });
@@ -281,6 +303,24 @@ function renderLobby() {
   const startBtn = menuRoot().querySelector('#startBtn');
   if (startBtn) startBtn.onclick = () => { audio.init(); net.send({ type: 'start' }); };
   menuRoot().querySelector('#leaveBtn').onclick = () => leaveRoom();
+}
+
+// Ten characters, 5 girls and 5 boys, each with its own drawn look.
+function paintChars(root) {
+  const grid = root.querySelector('#charGrid');
+  if (!grid) return;
+  grid.innerHTML = CHARACTERS.map((c) =>
+    `<button data-char="${c.id}" class="${c.girl ? 'girl' : 'boy'} ${S.char === c.id ? 'sel' : ''}" title="${c.name}"><img alt="${c.name}" src="${charPortrait(c.id)}" /><span>${c.name}</span></button>`).join('');
+  const label = root.querySelector('#charName');
+  const me = charById(S.char);
+  if (label) label.textContent = `${me.name} · ${me.girl ? 'girl' : 'boy'}`;
+  grid.querySelectorAll('[data-char]').forEach((b) => b.onclick = () => {
+    audio.init();
+    S.char = b.dataset.char;
+    saveChar(S.char);
+    paintChars(root);
+    if (S.screen === 'lobby') net.send({ type: 'char', char: S.char });
+  });
 }
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -528,7 +568,7 @@ function applyState(msg) {
 
   const seen = new Set();
   for (const e of msg.ents) {
-    const [id, role, name, bot, f, x, z, yaw, state, sprint, captures, reveal, held, ability, hide] = e;
+    const [id, role, name, bot, f, x, z, yaw, state, sprint, captures, reveal, held, ability, hide, char] = e;
     seen.add(id);
     let ent = S.ents.get(id);
     if (!ent) {
@@ -555,7 +595,7 @@ function applyState(msg) {
       }
     }
     if (id !== S.meId && S.world) {
-      S.world.ensureEntity(id, role);
+      S.world.ensureEntity(id, role, char);
       if (!ent.init) S.world.placeEntity(id, x, FLOOR_Y[f], z, yaw, state, reveal, held, sprint, hide);
       ent.init = true;
     }
