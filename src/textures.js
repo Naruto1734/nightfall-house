@@ -197,32 +197,22 @@ function printMark(g, kind, at, size, color) {
 }
 
 function drawOutfit(g, d, s) {
-  const split = Math.round(s * 0.62);       // top above, lower half below
+  // The torso wears the top; a short waistband at the bottom joins the trousers,
+  // the skirt or the bare legs that are built as their own parts.
+  const band = Math.round(s * 0.14);
   g.fillStyle = d.top;
-  g.fillRect(0, 0, s, split);
+  g.fillRect(0, 0, s, s - band);
   g.fillStyle = d.bottom;
-  g.fillRect(0, split, s, s - split);
+  g.fillRect(0, s - band, s, band);
   // neckline and shoulder shading
   g.fillStyle = 'rgba(0,0,0,0.22)';
   g.fillRect(0, 0, s, s * 0.1);
   g.beginPath(); g.ellipse(s / 2, 0, s * 0.18, s * 0.1, 0, 0, 7); g.fill();
-  // waist band
-  g.fillStyle = 'rgba(0,0,0,0.3)';
-  g.fillRect(0, split - s * 0.03, s, s * 0.06);
-  if (d.lower === 'skirt') {
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
-    g.lineWidth = Math.max(1, s * 0.01);
-    for (let x = 0; x < s; x += s * 0.06) {
-      g.beginPath(); g.moveTo(x, split); g.lineTo(x + s * 0.02, s); g.stroke();
-    }
-  } else {
-    g.fillStyle = 'rgba(0,0,0,0.45)';
-    g.fillRect(s / 2 - s * 0.01, split, s * 0.02, s - split);
-    g.fillStyle = 'rgba(255,255,255,0.06)';
-    g.fillRect(0, split + s * 0.02, s, s * 0.02);
-  }
-  // shirt print, once on the front of the body
-  if (d.print && d.print !== 'none') printMark(g, d.print, [s / 2, split * 0.55], s * 0.16, d.accent);
+  // belt line where the top meets the waistband
+  g.fillStyle = 'rgba(0,0,0,0.4)';
+  g.fillRect(0, s - band - s * 0.02, s, s * 0.04);
+  // shirt print, once on the front of the chest
+  if (d.print && d.print !== 'none') printMark(g, d.print, [s / 2, s * 0.42], s * 0.16, d.accent);
   // cloth grain
   for (let i = 0; i < 240; i++) {
     g.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`;

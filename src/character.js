@@ -14,7 +14,8 @@ export function buildCharacter(def, isGhost) {
     mats.push(m);
     return m;
   };
-  const skin = M(def.skin, 0x14100e);
+  // Ghosts get pale, dead skin and keep a cold glow.
+  const skin = M(isGhost ? '#c9cec6' : def.skin, 0x14100e);
   const top = M(def.top, 0x101014);
   const bottom = M(def.bottom, 0x0c0c10);
   const shoes = M(def.shoes, 0x060608);
@@ -28,8 +29,8 @@ export function buildCharacter(def, isGhost) {
   mats.push(eyeMat);
 
   // ---- legs: hip pivot at 0.92, thigh, shin and shoe ----
-  const legMat = def.lower === 'pants' ? bottom : (def.lower === 'shorts' ? bottom : skin);
-  const shinMat = def.lower === 'pants' ? bottom : skin;
+  const legMat = isGhost ? skin : (def.lower === 'pants' ? bottom : skin);
+  const shinMat = isGhost ? skin : (def.lower === 'pants' ? bottom : skin);
   const mkLeg = (sx) => {
     const hip = new THREE.Group();
     hip.position.set(sx, 0.92, 0);
@@ -39,7 +40,7 @@ export function buildCharacter(def, isGhost) {
     const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.42, 8), shinMat);
     shin.position.y = -0.63;
     hip.add(shin);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.26), shoes);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.26), isGhost ? skin : shoes);
     shoe.position.set(0, -0.875, 0.045);
     hip.add(shoe);
     group.add(hip);
@@ -56,6 +57,19 @@ export function buildCharacter(def, isGhost) {
     const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.27, 0.34, 10, 1, true), bottom);
     skirt.position.y = 0.82;
     group.add(skirt);
+  }
+  // A ghost wears a torn shroud: ragged strips hang round the hips.
+  if (isGhost) {
+    const ragMat = M('#3a3440', 0x101018);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const len = 0.2 + Math.abs(Math.sin(i * 2.7)) * 0.34;
+      const rag = new THREE.Mesh(new THREE.BoxGeometry(0.09, len, 0.018), ragMat);
+      rag.position.set(Math.sin(a) * 0.245, 0.9 - len / 2, Math.cos(a) * 0.2);
+      rag.rotation.y = a;
+      rag.rotation.z = (Math.sin(i * 1.3) * 0.22);
+      group.add(rag);
+    }
   }
 
   // ---- torso with the outfit texture (shirt, print, waistband) ----
@@ -109,6 +123,16 @@ export function buildCharacter(def, isGhost) {
   head.position.y = 1.69;
   group.add(head);
 
+  // A ghost eye keeps a red halo so it shines in the dark.
+  if (isGhost) {
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xff2a1e, transparent: true, opacity: 0.35, depthWrite: false });
+    mats.push(haloMat);
+    for (const ex of [-0.042, 0.042]) {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 6), haloMat);
+      h.position.set(ex, 1.7, 0.104);
+      group.add(h);
+    }
+  }
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.123, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.42), hair);
   hairCap.scale.set(1, 1.14, 1.04);
   hairCap.position.y = 1.69;
@@ -126,7 +150,7 @@ export function buildCharacter(def, isGhost) {
       group.add(side);
     }
   }
-  const eyeR = isGhost ? 0.02 : 0.016;
+  const eyeR = isGhost ? 0.028 : 0.016;
   for (const ex of [-0.042, 0.042]) {
     const e = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 6, 5), eyeMat);
     e.position.set(ex, 1.7, 0.108);
