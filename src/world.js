@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { walls, doors as doorDefs, rooms, cage, gate, FLOOR_Y, WALL_H } from '../shared/map.js';
-import { textures, charTexture } from './textures.js';
+import { textures } from './textures.js';
 import { charById } from '../shared/characters.js';
+import { buildCharacter, poseCharacter } from './character.js';
 
 const EYE = 1.58;
 
@@ -326,67 +327,22 @@ export class World {
     if (old && old.charId !== def.id) this.removeEntity(id);
     if (this.entities.has(id)) return this.entities.get(id);
     const isGhost = role[0] === 'g';
-    const g = new THREE.Group();
-    const glow = isGhost ? 0.5 : 0.3;
-
-    // torso: the outfit texture (top, print, skirt or trousers)
-    const bodyMat = new THREE.MeshLambertMaterial({
-      map: charTexture(def), color: 0xffffff,
-      emissive: isGhost ? 0x2a3040 : 0x1a1618, emissiveIntensity: glow
-    });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.72, 3, 10), bodyMat);
-    body.position.y = 0.95;
-    g.add(body);
-
-    // legs, shoes and skirt
-    const legMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(def.bottom), emissive: 0x121014, emissiveIntensity: glow });
-    const skinMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(def.skin), emissive: 0x1a1412, emissiveIntensity: glow });
-    const shoeMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(def.shoes), emissive: 0x0e0d10, emissiveIntensity: glow });
-    for (const sx of [-0.11, 0.11]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.36, 6), legMat);
-      leg.position.set(sx, 0.22, 0);
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.1, 0.27), shoeMat);
-      shoe.position.set(sx, 0.05, 0.04);
-      g.add(leg, shoe);
-    }
-    if (def.lower === 'skirt') {
-      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.45, 0.34, 10, 1, true), legMat);
-      skirt.position.y = 0.56;
-      g.add(skirt);
-    }
-
-    // head, hair and eyes
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 7), skinMat);
-    head.position.y = 1.7;
-    g.add(head);
-    const hairMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(def.hair), emissive: 0x0c0b10, emissiveIntensity: 1 });
-    // A cap over the top, a panel at the back, so the face stays open.
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.212, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.38), hairMat);
-    hair.position.y = 1.7;
-    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.3, 0.13), hairMat);
-    hairBack.position.set(0, 1.68, -0.1);
-    g.add(hair, hairBack);
-    if (def.long) {
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.55, 0.12), hairMat);
-      back.position.set(0, 1.4, -0.13);
-      g.add(back);
-    }
-    const eyeMat = new THREE.MeshBasicMaterial({ color: isGhost ? 0xff2020 : 0x08080c });
-    for (const ex of [-0.075, 0.075]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(isGhost ? 0.035 : 0.028, 5, 4), eyeMat);
-      e.position.set(ex, 1.7, 0.183);
-      g.add(e);
-    }
-
+    const rig = buildCharacter(def, isGhost);
+    const g = rig.group;
+    const bodyMat = rig.bodyMat;
+    const body = rig.torso;
+    const head = rig.head;
     const heldMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
-    const held = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), heldMat);
-    held.position.y = 2.0;
+    const held = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), heldMat);
+    held.position.set(0.27, 0.95, 0.14);
     held.visible = false;
     g.add(held);
     this.scene.add(g);
     const ent = {
-      group: g, body, head, held, bodyMat, role, charId: def.id, target: null, cur: null, reveal: false,
-      mats: [bodyMat, legMat, skinMat, shoeMat, hairMat, eyeMat, heldMat]
+      group: g, body, head, held, bodyMat, role, charId: def.id, rig,
+      target: null, cur: null, reveal: false,
+      walk: 0, stride: 0, lastX: null, lastZ: null,
+      mats: rig.mats.concat([heldMat])
     };
     this.entities.set(id, ent);
     return ent;
@@ -404,7 +360,19 @@ export class World {
   placeEntity(id, x, y, z, yaw, state, reveal, held, sprint, hidden) {
     const e = this.entities.get(id);
     if (!e) return;
-    e.group.position.set(x, y, z);
+    // walk cycle: the distance since the last frame moves legs and arms
+    const step = e.lastX == null ? 0 : Math.hypot(x - e.lastX, z - e.lastZ);
+    e.lastX = x; e.lastZ = z;
+    if (step > 0.0004 && step < 2) {
+      e.stride += step * 5.2;
+      e.walk = Math.min(1, e.walk + step * 10);
+    } else {
+      e.walk = Math.max(0, e.walk - 0.09);
+    }
+    const bob = poseCharacter(e.rig, e.walk, e.stride);
+    // a ghost floats above the floor and sways a little
+    const hover = e.role[0] === 'g' ? 0.24 + Math.sin(this.time * 1.7 + x) * 0.06 : 0;
+    e.group.position.set(x, y + bob + hover, z);
     e.group.rotation.y = yaw;
     // a hidden survivor is not drawn, so a ghost has to search the spot to find them
     e.group.visible = state !== 'gone' && !hidden;
