@@ -199,6 +199,76 @@ class AudioEngine {
     o.start(); o.stop(this.ctx.currentTime + dur + 0.02);
   }
 
+  // A low, growing rumble while a ghost is near. It fades out when the ghost leaves.
+  startGhostPresence() {
+    if (!this.ctx || this.ghostPres) return;
+    const t = this.ctx.currentTime;
+    const src = this.noiseSource(2);
+    src.loop = true;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 260; bp.Q.value = 0.7;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.0001;
+    src.connect(bp); bp.connect(gain); gain.connect(this.master);
+    src.start(t);
+    const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 38;
+    const og = this.ctx.createGain();
+    og.gain.value = 0.0001;
+    o.connect(og); og.connect(this.master); o.start(t);
+    this.ghostPres = { src, bp, gain, o, og };
+  }
+
+  setGhostPresence(v) {
+    if (!this.ctx) return;
+    this.startGhostPresence();
+    const p = this.ghostPres;
+    if (!p) return;
+    const t = this.ctx.currentTime;
+    const k = Math.max(0, Math.min(1, Number(v) || 0));
+    const on = k > 0.02;
+    p.gain.gain.setTargetAtTime(on ? 0.015 + k * 0.14 : 0.0001, t, 0.3);
+    p.bp.frequency.setTargetAtTime(240 + k * 880, t, 0.4);
+    p.og.gain.setTargetAtTime(on ? 0.02 + k * 0.11 : 0.0001, t, 0.35);
+    p.o.frequency.setTargetAtTime(36 + k * 16, t, 0.4);
+  }
+
+  // A short breathy whisper and a low growl. pan: -1 left, 0 centre, 1 right.
+  ghostWhisper(intensity = 0.7, pan = 0) {
+    if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime;
+    const k = Math.max(0, Math.min(1, Number(intensity) || 0));
+    const out = this.ctx.createGain();
+    if (this.ctx.createStereoPanner) {
+      const p = this.ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, Number(pan) || 0));
+      out.connect(p); p.connect(this.master);
+    } else {
+      out.connect(this.master);
+    }
+    const src = this.noiseSource(2);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 3.4;
+    bp.frequency.setValueAtTime(650, t);
+    bp.frequency.exponentialRampToValueAtTime(2200, t + 0.45);
+    bp.frequency.exponentialRampToValueAtTime(520, t + 1.1);
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.16 + k * 0.3, t + 0.22);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+    src.connect(bp); bp.connect(env); env.connect(out);
+    src.start(t); src.stop(t + 1.3);
+    const o = this.ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(84 + k * 30, t);
+    o.frequency.exponentialRampToValueAtTime(40, t + 1.1);
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.09 + k * 0.17, t + 0.18);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+    o.connect(lp); lp.connect(og); og.connect(out);
+    o.start(t); o.stop(t + 1.3);
+  }
+
   setTension(v) {
     if (!this.drone) return;
     const f = 46 + v * 26;
