@@ -856,53 +856,70 @@ function updateInteract() {
       let best = null, bd = 2.7;
       S.items.forEach((it, i) => {
         const [id, f, x, z, carriedBy, found] = it;
-        if (found || carriedBy || f !== p.f) return;
+        if (carriedBy || found || f !== p.f) return;
         const d = Math.hypot(x - p.x, z - p.z);
         if (d < bd) { bd = d; best = i; }
       });
-      if (best != null) act = { type: 'pickup', index: best, label: `TAKE ${ITEMS[best].label}` };
+      if (best != null) act = { type: 'pick', i: best, label: 'PICK UP' };
     }
     if (!act) {
-      const spot = hideSpots.find((hs) => hs.f === p.f && Math.hypot(hs.x - p.x, hs.z - p.z) < 1.6);
-      if (spot) act = { type: 'hide', spot, label: 'HIDE' };
+      for (const hs of hideSpots) {
+        if (hs.f === p.f && Math.hypot(hs.x - p.x, hs.z - p.z) < 1.7) {
+          act = { type: 'hide', spot: hs, label: 'HIDE' };
+          break;
+        }
+      }
     }
-    if (!act && p.f === 0) {
-      const door = nearestClosedDoor(2.4);
-      if (door) act = { type: 'door', door, label: 'DOOR' };
+    if (!act) {
+      const d = nearestClosedDoor(2.8);
+      if (d) {
+        if (d.locked) {
+          const hasKey = S.held >= 0 && S.items[S.held] && S.items[S.held][0] === 'basementKey';
+          act = { type: hasKey ? 'unlock' : 'lockedDoor', door: d, label: hasKey ? 'UNLOCK' : 'LOCKED' };
+        } else act = { type: 'door', door: d, label: 'OPEN' };
+      }
     }
   }
+
   S.action = act;
-  const ib = $('btnInteract');
-  if (!ib) return;
-  if (act) {
-    ib.classList.remove('disabled');
-    ib.classList.toggle('on', act.type === 'hold');
-    $('interactLbl').textContent = act.label;
-  } else {
-    ib.classList.add('disabled');
-    ib.classList.remove('on', 'hold');
-    $('interactLbl').textContent = 'MOVE';
-  }
+  const btn = $('btnInteract');
+  if (!btn) return;
+  const lbl = $('interactLbl');
+  const usable = act && act.type !== 'locked' && act.type !== 'lockedDoor';
+  btn.classList.toggle('disabled', !usable);
+  if (lbl) lbl.textContent = act ? act.label : 'MOVE';
+  if (act && act.type !== 'gate' && act.type !== 'rescue' && act.type !== 'search') S.holdAction = false;
 }
 
 function doAction(act) {
+  const p = S.local;
   switch (act.type) {
-    case 'pickup': net.send({ type: 'pickup', index: act.index }); audio.pickup(); break;
-    case 'hide':
-      S.hide = { f: act.spot.f, x: act.spot.x, z: act.spot.z };
-      net.send({ type: 'hide', id: act.spot.id });
-      showToast('You are hidden. Do not move.');
-      break;
-    case 'unhide': S.hide = null; net.send({ type: 'unhide' }); break;
-    case 'stairs': S.local.f = act.st.to.f; S.local.x = act.st.to.x; S.local.z = act.st.to.z; break;
-    case 'escape': net.send({ type: 'escape' }); break;
-    case 'door':
+    case 'pick': net.send({ type: 'pick', i: act.i }); break;
     case 'unlock': net.send({ type: 'door', id: act.door.id }); audio.door(true); break;
+    case 'door': net.send({ type: 'door', id: act.door.id }); audio.door(true); break;
     case 'smash': net.send({ type: 'door', id: act.door.id }); audio.slam(); S.shake = 0.4; break;
-    case 'search': net.send({ type: 'search', id: act.spot.id }); break;
-    case 'rescue': net.send({ type: 'rescue' }); audio.footstep(false); break;
-    case 'gate': case 'locked': case 'lockedDoor':
-    case 'unhideAll': break;
+    case 'stairs':
+      S.local.f = act.st.to.f;
+      S.local.x = act.st.to.x;
+      S.local.z = act.st.to.z;
+      audio.footstep(false);
+      showToast(act.st.to.f === 1 ? 'Upper floor' : act.st.to.f === -1 ? 'Basement' : 'Ground floor');
+      break;
+    case 'hide':
+      S.hide = act.spot;
+      S.local.x = act.spot.x; S.local.z = act.spot.z;
+      net.send({ type: 'hide', on: true });
+      showToast('Hidden. A ghost must search this spot to find you.');
+      audio.blip(200, 0.12, 'sine');
+      break;
+    case 'unhide':
+      S.hide = null;
+      net.send({ type: 'hide', on: false });
+      showToast('You climb out.');
+      break;
+    case 'escape': showToast('The gate is open — step through!'); break;
+    case 'locked': showToast('The gate needs all 5 items.'); break;
+    case 'lockedDoor': showToast('Locked. Find the Basement Key.'); break;
   }
 }
 
