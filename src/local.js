@@ -2,9 +2,10 @@
 // It speaks the same messages as the online server, so the rest of the client is unchanged.
 import { GameRoom } from '../server/game.js';
 import { roomCode } from '../shared/rules.js';
+import { safeChar } from '../shared/characters.js';
 
 const lobbyList = (r) => [...r.players.values()].map((p) => ({
-  id: p.id, name: p.name, role: p.role, bot: p.bot
+  id: p.id, name: p.name, role: p.role, bot: p.bot, char: p.char
 }));
 
 export class LocalNet {
@@ -42,7 +43,7 @@ export class LocalNet {
       case 'create': {
         if (this.room) return;
         this.room = new GameRoom(roomCode(), this.broadcast);
-        const p = this.room.addPlayer({ id: msg.id, name: msg.name || 'Player', role: msg.role, token: msg.token });
+        const p = this.room.addPlayer({ id: msg.id, name: msg.name || 'Player', role: msg.role, token: msg.token, char: msg.char });
         if (!p) return this.emit({ type: 'error', text: 'Room is full.' });
         this.room.hostId = msg.id;
         this.id = msg.id;
@@ -61,6 +62,14 @@ export class LocalNet {
           p.role = msg.role;
           room.broadcastLobby();
         }
+        break;
+      }
+      case 'char': {
+        if (!room || !this.id) return;
+        const p = room.players.get(this.id);
+        if (!p || room.phase !== 'lobby') return;
+        p.char = safeChar(msg.char, p.role);
+        room.broadcastLobby();
         break;
       }
       case 'name': {
