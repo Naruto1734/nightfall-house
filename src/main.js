@@ -979,7 +979,8 @@ function updateFear(dt, now) {
     if (sameFloor && dxz < floorDist) { floorDist = dxz; nearFloorGhost = e; }
   }
   const prox = ghostNear ? clamp((10 - nearest) / 10, 0, 1) : 0;
-  const isAlive = S.meState === 'alive' || S.meState === 'hunting';
+  // A ghost does not fear the other ghost: the red screen is for survivors only.
+  const isAlive = !isGhostRole() && (S.meState === 'alive' || S.meState === 'hunting');
   const fear = isAlive ? prox : 0;
   dom.fear.style.opacity = (0.18 + fear * 0.75 * (0.65 + 0.35 * Math.sin(now / 140))).toFixed(3) * (fear > 0.03 ? 1 : 0);
   dom.fearText.style.opacity = fear > 0.35 ? String((fear - 0.3) * 1.4) : '0';
