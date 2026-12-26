@@ -7,8 +7,9 @@ on:
   workflow_dispatch:
 
 env:
-  # Leave empty for the offline game against bots. Set the repo variable NF_SERVER_URL
-  # to an https game server address to make the app play online.
+  # The app build uses this address for Online play. Leave it empty and the build
+  # uses the public game server https://nightfall-house.onrender.com.
+  # Set the repo variable NF_SERVER_URL to another https address to change it.
   NF_SERVER_URL: ${{ vars.NF_SERVER_URL || '' }}
 
 jobs:
