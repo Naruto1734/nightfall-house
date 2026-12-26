@@ -85,7 +85,7 @@ wss.on('connection', (ws) => {
           p.role = msg.role;
           const isGhost = msg.role[0] === 'g';
           const sp = isGhost ? spawns.ghost[msg.role === 'g1' ? 0 : 1] : spawns.survivor[(+msg.role[1] - 1) % 3];
-          Object.assign(p, sp, { yaw: isGhost ? 0 : Math.PI });
+          Object.assign(p, sp);
           room.broadcastLobby();
         }
         break;
