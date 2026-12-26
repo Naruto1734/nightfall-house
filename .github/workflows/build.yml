@@ -104,25 +104,24 @@ jobs:
 
   release:
     name: Add files to a release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Always run on a tag: a cancelled build job must not hide the APK.
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     needs: [android, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: NightfallHouse.apk
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           name: NightfallHouse.ipa
-      - name: Publish the APK
+      - name: Publish the files
         uses: softprops/action-gh-release@v2
         with:
-          files: NightfallHouse.apk
-      - name: Add the IPA when it was built
-        if: hashFiles('NightfallHouse.ipa') != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          files: NightfallHouse.ipa
+          files: |
+            NightfallHouse.apk
+            NightfallHouse.ipa
