@@ -55,6 +55,8 @@ jobs:
   ios:
     name: iOS IPA (unsigned)
     runs-on: macos-latest
+    # A missing macOS runner must not stop the APK release.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -112,10 +114,15 @@ jobs:
         with:
           name: NightfallHouse.apk
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: NightfallHouse.ipa
-      - uses: softprops/action-gh-release@v2
+      - name: Publish the APK
+        uses: softprops/action-gh-release@v2
         with:
-          files: |
-            NightfallHouse.apk
-            NightfallHouse.ipa
+          files: NightfallHouse.apk
+      - name: Add the IPA when it was built
+        if: hashFiles('NightfallHouse.ipa') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          files: NightfallHouse.ipa
