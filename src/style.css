@@ -139,12 +139,13 @@ html, body {
 
 /* ---------- menus ---------- */
 #app {
-  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center;
   overflow-y: auto; padding: calc(var(--safe-t) + 16px) calc(var(--safe-r) + 14px) calc(var(--safe-b) + 16px) calc(var(--safe-l) + 14px);
   background: radial-gradient(circle at 50% 20%, #171018 0%, #08070b 55%, #040407 100%);
 }
 #app.hidden { display: none; }
-.menu { width: 100%; max-width: 420px; }
+/* Auto margins center a short menu, but let a tall menu start at the top and scroll. */
+.menu { width: 100%; max-width: 420px; margin: auto 0; }
 h1 {
   font-size: 30px; letter-spacing: 7px; text-align: center; margin: 0 0 2px;
   font-weight: 300; color: #efe9dd; text-shadow: 0 0 26px rgba(180, 30, 20, .5);
